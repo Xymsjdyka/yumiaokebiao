@@ -1,0 +1,433 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#FF9EAA">
+  <meta name="description" content="可爱的大学生课程管理应用 - 鱼喵课表">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="鱼喵课表">
+  <title>鱼喵课表 · 大学生课程伴侣</title>
+  <!-- Tailwind CSS v3 + Font Awesome (永久CDN，无需修改) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#FF9EAA',
+            secondary: '#FFB6C1',
+            accent: '#FF69B4',
+            light: '#FFF0F5',
+            dark: '#FF6B81',
+            'cat-pink': '#FFB6C1',
+            'cat-pink-dark': '#FF69B4',
+            'cat-pink-light': '#FFE4E1',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      background: linear-gradient(145deg, #FFF0F5 0%, #FFE4E9 100%);
+      background-attachment: fixed;
+      overscroll-behavior: none;
+    }
+    .timetable-grid {
+      display: grid;
+      grid-template-columns: 60px repeat(7, 1fr);
+      grid-template-rows: 40px repeat(12, 50px);
+      gap: 2px;
+      position: relative;
+    }
+    .timetable-cell {
+      background-color: rgba(255, 255, 255, 0.85);
+      border-radius: 10px;
+      transition: 0.1s;
+      min-height: 50px;
+      backdrop-filter: blur(1px);
+    }
+    .section-header, .day-header {
+      background-color: rgba(255, 158, 170, 0.25);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 12px;
+    }
+    .day-header { background-color: rgba(255, 158, 170, 0.35); font-weight: 600; }
+    .absolute-card {
+      position: absolute;
+      border-radius: 12px;
+      padding: 6px 6px;
+      font-size: 11px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      backdrop-filter: blur(2px);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      font-weight: 500;
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+    .absolute-card:active { transform: scale(0.97); opacity: 0.9; }
+    .timetable-wrapper {
+      position: relative;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      border-radius: 20px;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      backdrop-filter: blur(6px);
+    }
+    .modal-content {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: white;
+      padding: 1.5rem;
+      border-radius: 32px;
+      width: 92%;
+      max-width: 500px;
+      max-height: 85vh;
+      overflow-y: auto;
+      box-shadow: 0 25px 40px rgba(255,105,180,0.25);
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; animation: fadeIn 0.25s; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .mobile-bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(255,255,245,0.96);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 -4px 12px rgba(0,0,0,0.04);
+      z-index: 60;
+      border-top: 1px solid rgba(255,105,180,0.2);
+    }
+    .mobile-nav-item {
+      min-height: 58px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: 0.2s;
+      color: #a0a0a0;
+      font-size: 12px;
+    }
+    .mobile-nav-item.active { color: #FF69B4; font-weight: 500; }
+    .notification {
+      position: fixed;
+      bottom: 80px;
+      right: 16px;
+      background: white;
+      border-left: 5px solid #FF69B4;
+      padding: 12px 18px;
+      border-radius: 28px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+      z-index: 1200;
+      transform: translateX(450px);
+      transition: 0.25s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+      max-width: 280px;
+      font-weight: 500;
+    }
+    .notification.show { transform: translateX(0); }
+    .water-reminder-item {
+      background: #eef6ff;
+      border-radius: 20px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+    }
+    .day-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 40px;
+      background: #f3f4f6;
+      transition: 0.1s;
+    }
+    .day-btn.active { background: #3b82f6; color: white; }
+    .btn-cat:active { transform: scale(0.96); }
+    .color-dot { width: 28px; height: 28px; border-radius: 40px; cursor: pointer; transition: 0.1s; }
+    .color-dot.active-ring { ring: 2px solid #FF69B4; ring-offset: 2px; }
+    @media (max-width: 640px) {
+      .timetable-grid { grid-template-columns: 50px repeat(7, 1fr); }
+      .absolute-card { font-size: 9px; padding: 4px; }
+    }
+  </style>
+</head>
+<body class="font-sans text-gray-800 pb-20">
+
+<header class="bg-white/80 backdrop-blur-md shadow-md sticky top-0 z-50">
+  <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+    <div class="flex items-center space-x-2">
+      <i class="fas fa-cat text-2xl text-pink-500"></i>
+      <i class="fas fa-fish text-2xl text-pink-400 -ml-2"></i>
+      <h1 class="text-xl font-bold bg-gradient-to-r from-pink-500 to-rose-400 bg-clip-text text-transparent">鱼喵课表</h1>
+    </div>
+    <div class="flex gap-2">
+      <button id="weekToggle" class="px-3 py-1.5 bg-pink-500 text-white rounded-full text-sm font-medium shadow-md flex items-center gap-1"><i class="fas fa-sync-alt text-xs"></i> 单周</button>
+      <button id="addCourseBtn" class="px-4 py-1.5 bg-rose-500 text-white rounded-full text-sm font-medium shadow-md flex items-center gap-1"><i class="fas fa-plus-circle"></i> 添加</button>
+    </div>
+  </div>
+</header>
+
+<main class="container mx-auto px-4 py-4">
+  <!-- 课表卡片 -->
+  <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl mb-6">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="font-bold text-rose-500 flex items-center gap-1"><i class="fas fa-calendar-alt"></i> 课程表</h2>
+      <div class="flex gap-2">
+        <button id="prevWeek" class="p-2 rounded-full bg-pink-100 text-pink-600"><i class="fas fa-chevron-left"></i></button>
+        <span id="currentWeek" class="px-3 py-1 bg-pink-100 rounded-full text-sm font-medium">第1周</span>
+        <button id="nextWeek" class="p-2 rounded-full bg-pink-100 text-pink-600"><i class="fas fa-chevron-right"></i></button>
+      </div>
+    </div>
+    <div id="timetableContainer" class="timetable-wrapper">
+      <div class="timetable-grid" id="timetableGrid"></div>
+    </div>
+    <div class="bg-gradient-to-r from-pink-50 to-rose-50 rounded-xl p-3 mt-4">
+      <h3 class="font-bold text-pink-600 text-sm flex items-center gap-1"><i class="fas fa-star-of-life"></i> 今日课程</h3>
+      <div id="todayCourses" class="space-y-2 mt-2"></div>
+    </div>
+  </div>
+
+  <!-- 多功能卡片 (课程/笔记/提醒/设置) -->
+  <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl">
+    <div id="courses" class="tab-content active">
+      <div class="flex flex-wrap gap-2 mb-3"><div class="relative flex-1"><i class="fas fa-search absolute left-3 top-3 text-gray-400"></i><input type="text" id="courseSearch" placeholder="搜索课程..." class="w-full pl-9 pr-3 py-2 border border-pink-200 rounded-full text-sm"></div><select id="courseSort" class="border border-pink-200 rounded-full px-3 text-sm bg-white"><option value="name">按名称</option><option value="day">按时间</option><option value="type">按类型</option></select></div>
+      <div id="courseList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+    <div id="notes" class="tab-content">
+      <div class="flex flex-wrap gap-2 mb-3"><div class="relative flex-1"><i class="fas fa-search absolute left-3 top-3 text-gray-400"></i><input type="text" id="noteSearch" placeholder="搜索笔记..." class="w-full pl-9 pr-3 py-2 border border-pink-200 rounded-full"></div><select id="noteFilter" class="border border-pink-200 rounded-full px-2 text-sm bg-white"><option value="all">所有课程</option></select></div>
+      <div id="noteList" class="space-y-3"></div>
+    </div>
+    <div id="reminders" class="tab-content">
+      <div class="bg-blue-50 p-3 rounded-2xl mb-5"><div class="flex justify-between items-center"><h3 class="font-bold text-blue-600"><i class="fas fa-tint"></i> 喝水小管家</h3><button onclick="window.showAddWaterReminderModal()" class="bg-blue-500 text-white text-xs px-4 py-1.5 rounded-full shadow">+ 添加提醒</button></div><div id="waterReminderList" class="mt-3"></div></div>
+      <h3 class="font-bold text-pink-600 mb-2 flex items-center gap-1"><i class="fas fa-bell"></i> 课程提醒</h3>
+      <div id="courseReminderList" class="space-y-3"></div>
+    </div>
+    <div id="settings" class="tab-content">
+      <div class="space-y-5">
+        <div class="border rounded-2xl p-4 bg-pink-50/40"><h3 class="font-bold flex items-center gap-2"><i class="fas fa-database"></i> 数据管理</h3><button id="exportData" class="w-full mt-3 bg-pink-500 text-white py-2.5 rounded-xl shadow-sm flex items-center justify-center gap-2"><i class="fas fa-download"></i> 导出数据</button><label class="w-full mt-2 bg-rose-400 text-white py-2.5 rounded-xl text-center block shadow-sm cursor-pointer"><i class="fas fa-upload"></i> 导入数据<input type="file" id="importData" accept=".json" class="hidden"></label><button id="clearData" class="w-full mt-2 bg-red-100 text-red-600 py-2.5 rounded-xl"><i class="fas fa-trash-alt"></i> 清空所有</button></div>
+        <div class="border rounded-2xl p-4 text-center bg-white"><i class="fas fa-cat text-3xl text-pink-400"></i><i class="fas fa-fish text-3xl text-pink-300"></i><p class="text-sm font-bold mt-1">鱼喵课表 v2.0</p><p class="text-xs text-gray-500">🐟 喵呜～ 好好学习，及时喝水</p></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<nav class="mobile-bottom-nav">
+  <div class="flex justify-around">
+    <button class="mobile-nav-item active" data-tab="courses"><i class="fas fa-book-open text-xl"></i><span class="text-xs mt-0.5">课程</span></button>
+    <button class="mobile-nav-item" data-tab="notes"><i class="fas fa-pen-fancy text-xl"></i><span class="text-xs">笔记</span></button>
+    <button class="mobile-nav-item" data-tab="reminders"><i class="fas fa-clock text-xl"></i><span class="text-xs">提醒</span></button>
+    <button class="mobile-nav-item" data-tab="settings"><i class="fas fa-sliders-h text-xl"></i><span class="text-xs">设置</span></button>
+  </div>
+</nav>
+
+<!-- 模态框 -->
+<div id="courseModal" class="modal"><div class="modal-content"><div class="flex justify-between mb-3"><h3 id="courseModalTitle" class="font-bold text-pink-600 text-lg"><i class="fas fa-chalkboard"></i> 课程</h3><button class="close-modal text-gray-500 text-xl">&times;</button></div><form id="courseForm"><input type="hidden" id="courseId"><div class="space-y-3"><input type="text" id="courseName" placeholder="课程名称 *" class="w-full border rounded-xl p-2.5" required><input type="text" id="courseTeacher" placeholder="教师姓名" class="w-full border rounded-xl p-2.5"><input type="text" id="courseLocation" placeholder="上课地点" class="w-full border rounded-xl p-2.5"><div class="grid grid-cols-2 gap-2"><select id="courseDay" required class="border rounded-xl p-2"><option value="">星期</option><option value="0">周一</option><option value="1">周二</option><option value="2">周三</option><option value="3">周四</option><option value="4">周五</option><option value="5">周六</option><option value="6">周日</option></select><select id="courseType" class="border rounded-xl p-2"><option>必修课</option><option>选修课</option><option>实验课</option><option>通识课</option></select></div><div class="grid grid-cols-2 gap-2"><select id="courseStartSection" required class="border rounded-xl p-2"><option value="">开始节</option>${[...Array(12)].map((_,i)=>`<option>${i+1}</option>`).join('')}</select><select id="courseEndSection" required class="border rounded-xl p-2"><option value="">结束节</option>${[...Array(12)].map((_,i)=>`<option>${i+1}</option>`).join('')}</select></div><div class="flex items-center"><input type="checkbox" id="courseIsDoubleWeek"><label class="ml-2 text-sm">📘 双周课程</label></div><div><label class="text-sm font-medium">🎨 主题色</label><div class="flex gap-3 mt-2"><div data-color="#FF9EAA" class="color-dot bg-pink-300 ring-2 ring-pink-400 ring-offset-2"></div><div data-color="#9EC8FF" class="color-dot bg-blue-300"></div><div data-color="#9EFFA0" class="color-dot bg-green-300"></div><div data-color="#C79EFF" class="color-dot bg-purple-300"></div><div data-color="#FFE39E" class="color-dot bg-amber-300"></div></div><input type="hidden" id="courseColor" value="#FF9EAA"></div></div><div class="flex justify-end gap-3 mt-6"><button type="button" class="close-modal px-4 py-2 border rounded-xl">取消</button><button type="submit" class="px-5 py-2 bg-pink-500 text-white rounded-xl shadow">保存课程</button></div></form></div></div>
+
+<div id="courseDetailModal" class="modal"><div class="modal-content"><div class="flex justify-between items-center"><h3 id="courseDetailTitle" class="font-bold text-pink-600 text-xl"></h3><button class="close-modal text-gray-500 text-2xl">&times;</button></div><div id="courseDetailContent" class="my-4"></div><div class="flex justify-between mt-4"><button id="deleteCourseBtn" class="bg-red-50 text-red-600 px-5 py-2 rounded-xl"><i class="fas fa-trash"></i> 删除课程</button><div><button id="editCourseBtn" class="border border-pink-300 px-5 py-2 rounded-xl"><i class="fas fa-edit"></i> 编辑</button><button id="closeDetailModalBtn" class="ml-2 bg-gray-100 px-5 py-2 rounded-xl">关闭</button></div></div></div></div>
+
+<div id="noteModal" class="modal"><div class="modal-content"><form id="noteForm"><input type="hidden" id="noteId"><input type="hidden" id="noteCourseId"><textarea id="noteContent" rows="4" class="w-full border rounded-xl p-3" placeholder="📝 写笔记... 记录重点、作业等" required></textarea><div class="flex justify-end gap-3 mt-4"><button type="button" class="close-modal px-4 py-2 border rounded-xl">取消</button><button type="submit" class="bg-pink-500 text-white px-5 py-2 rounded-xl">保存笔记</button></div></form></div></div>
+
+<div id="reminderModal" class="modal"><div class="modal-content"><form id="reminderForm"><input type="hidden" id="reminderId"><input type="hidden" id="reminderCourseId"><label class="font-medium">⏰ 提前多久提醒</label><select id="reminderMinutesBefore" class="w-full border rounded-xl p-2.5 mt-1"><option value="5">5分钟</option><option value="10">10分钟</option><option value="15" selected>15分钟</option><option value="30">30分钟</option><option value="60">1小时</option></select><div class="flex justify-end gap-3 mt-6"><button type="button" class="close-modal px-4 py-2 border rounded-xl">取消</button><button type="submit" class="bg-pink-500 text-white px-5 py-2 rounded-xl">设置提醒</button></div></form></div></div>
+
+<div id="addWaterReminderModal" class="modal"><div class="modal-content"><h3 class="font-bold text-blue-600 text-lg flex items-center gap-2"><i class="fas fa-tint"></i> 喝水提醒</h3><form onsubmit="window.saveWaterReminder(event)"><input type="time" id="waterReminderTime" class="w-full border rounded-xl p-2.5 my-2" required><input type="text" id="waterReminderContent" value="💧 小可爱，该喝水啦！" class="w-full border rounded-xl p-2.5 my-2"><select id="waterReminderRepeat" class="w-full border rounded-xl p-2.5"><option value="daily">每天</option><option value="weekdays">工作日 (周一~周五)</option><option value="weekends">周末</option><option value="custom">自定义星期</option></select><div id="waterReminderDays" class="grid grid-cols-7 gap-2 mt-3 hidden"><button type="button" data-day="0" class="day-btn">日</button><button data-day="1" class="day-btn">一</button><button data-day="2" class="day-btn">二</button><button data-day="3" class="day-btn">三</button><button data-day="4" class="day-btn">四</button><button data-day="5" class="day-btn">五</button><button data-day="6" class="day-btn">六</button></div><div class="flex justify-end gap-3 mt-5"><button type="button" onclick="window.closeAddWaterReminderModal()" class="border px-4 py-2 rounded-xl">取消</button><button type="submit" class="bg-blue-500 text-white px-5 py-2 rounded-xl">保存提醒</button></div></form></div></div>
+
+<div id="confirmDeleteModal" class="modal"><div class="modal-content max-w-sm text-center"><i class="fas fa-exclamation-triangle text-red-500 text-4xl mb-2"></i><p id="confirmDeleteMessage" class="mb-5">确定删除？</p><div class="flex justify-center gap-4"><button id="cancelDeleteBtn" class="border px-5 py-2 rounded-xl">取消</button><button id="confirmDeleteBtn" class="bg-red-500 text-white px-5 py-2 rounded-xl">删除</button></div></div></div>
+<div id="notificationContainer"></div>
+
+<script>
+  // ---------- 数据 ----------
+  let courses = [], notes = [], reminders = [], waterReminders = [];
+  let currentWeek = 1, isSingleWeek = true;
+  let currentEditCourseId = null, pendingDeleteId = null, pendingDeleteType = null;
+  let reminderTriggerMap = new Map();
+
+  function saveToLocal() {
+    localStorage.setItem('cat_courses', JSON.stringify(courses));
+    localStorage.setItem('cat_notes', JSON.stringify(notes));
+    localStorage.setItem('cat_reminders', JSON.stringify(reminders));
+    localStorage.setItem('cat_water', JSON.stringify(waterReminders));
+  }
+  function loadLocal() {
+    try {
+      courses = JSON.parse(localStorage.getItem('cat_courses')) || [];
+      notes = JSON.parse(localStorage.getItem('cat_notes')) || [];
+      reminders = JSON.parse(localStorage.getItem('cat_reminders')) || [];
+      waterReminders = JSON.parse(localStorage.getItem('cat_water')) || [];
+    } catch(e) { courses=[]; notes=[]; reminders=[]; waterReminders=[]; }
+  }
+  function showMsg(msg, type='success') { 
+    const cont = document.getElementById('notificationContainer');
+    const div = document.createElement('div');
+    div.className = `notification ${type} show`;
+    div.innerHTML = `<i class="fas fa-${type==='success'?'check-circle':type==='error'?'exclamation-circle':'info-circle'} mr-2"></i>${msg}`;
+    cont.appendChild(div);
+    setTimeout(() => { div.classList.remove('show'); setTimeout(()=>div.remove(),300); }, 2500);
+  }
+  function closeModalAll() { document.querySelectorAll('.modal').forEach(m=>m.style.display='none'); document.body.style.overflow = ''; }
+
+  // 渲染课表 (绝对定位 + 滚动重绘)
+  let scrollTimer = null;
+  function renderTimetable() {
+    if(!document.getElementById('timetableGrid')) return;
+    const days = ['周一','周二','周三','周四','周五','周六','周日'];
+    let html = `<div class="section-header"></div>${days.map(d=>`<div class="day-header">${d}</div>`).join('')}`;
+    for(let s=1;s<=12;s++) { html += `<div class="section-header">${s}</div>`; for(let d=0;d<7;d++) html += `<div class="timetable-cell" data-day="${d}" data-section="${s}"></div>`; }
+    document.getElementById('timetableGrid').innerHTML = html;
+    document.querySelectorAll('.absolute-card').forEach(c=>c.remove());
+    const filtered = courses.filter(c => (isSingleWeek && !c.isDoubleWeek) || (!isSingleWeek && c.isDoubleWeek));
+    const wrapper = document.querySelector('.timetable-wrapper');
+    if(!wrapper) return;
+    filtered.forEach(course => {
+      const startCell = document.querySelector(`.timetable-cell[data-day='${course.day}'][data-section='${course.startSection}']`);
+      const endCell = document.querySelector(`.timetable-cell[data-day='${course.day}'][data-section='${course.endSection}']`);
+      if(!startCell || !endCell) return;
+      const startRect = startCell.getBoundingClientRect();
+      const endRect = endCell.getBoundingClientRect();
+      const wrapperRect = wrapper.getBoundingClientRect();
+      const top = startRect.top - wrapperRect.top + wrapper.scrollTop;
+      const left = startRect.left - wrapperRect.left;
+      const width = startRect.width;
+      const height = endRect.bottom - startRect.top;
+      const card = document.createElement('div');
+      card.className = 'absolute-card';
+      card.style.backgroundColor = course.color;
+      card.style.color = '#fff';
+      card.style.textShadow = '0 0 2px rgba(0,0,0,0.2)';
+      card.style.top = `${top}px`;
+      card.style.left = `${left}px`;
+      card.style.width = `${width}px`;
+      card.style.height = `${height-2}px`;
+      card.innerHTML = `<div class="font-bold truncate">${escapeHtml(course.name)}</div>${course.location ? `<div class="truncate text-[10px] opacity-90">${escapeHtml(course.location)}</div>` : ''}`;
+      card.addEventListener('click', (e) => { e.stopPropagation(); openCourseDetail(course.id); });
+      wrapper.style.position = 'relative';
+      wrapper.appendChild(card);
+    });
+  }
+  function handleWrapperScroll() { if(scrollTimer) clearTimeout(scrollTimer); scrollTimer = setTimeout(() => renderTimetable(), 40); }
+  function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;});}
+  function hasConflict(newCourse, excludeId=null) {
+    return courses.some(c => {
+      if(c.id === excludeId) return false;
+      if(c.day !== newCourse.day) return false;
+      if((newCourse.isDoubleWeek && !c.isDoubleWeek) || (!newCourse.isDoubleWeek && c.isDoubleWeek)) return false;
+      return !(c.endSection < newCourse.startSection || c.startSection > newCourse.endSection);
+    });
+  }
+  function renderCourseList() {
+    const search = document.getElementById('courseSearch').value.toLowerCase();
+    const sort = document.getElementById('courseSort').value;
+    let list = courses.filter(c=>c.name.toLowerCase().includes(search)||(c.teacher||'').toLowerCase().includes(search));
+    if(sort==='name') list.sort((a,b)=>a.name.localeCompare(b.name));
+    else if(sort==='day') list.sort((a,b)=>a.day!==b.day?a.day-b.day:a.startSection-b.startSection);
+    else list.sort((a,b)=>a.type.localeCompare(b.type));
+    const container = document.getElementById('courseList');
+    if(!list.length) { container.innerHTML = `<div class="col-span-full text-center py-10 text-gray-400"><i class="fas fa-book-open text-4xl mb-2"></i><p>暂无课程，点击上方添加吧 🐟</p></div>`; return; }
+    container.innerHTML = list.map(c=>`<div class="bg-white p-3 rounded-2xl shadow-sm border border-pink-100 cursor-pointer hover:shadow-md transition" onclick="openCourseDetail('${c.id}')"><div class="flex justify-between items-center"><span class="font-bold text-gray-800">${escapeHtml(c.name)}</span><div class="w-4 h-4 rounded-full shadow" style="background:${c.color}"></div></div><div class="text-xs text-gray-500 mt-1"><i class="far fa-calendar-alt"></i> ${['周一','周二','周三','周四','周五','周六','周日'][c.day]} 第${c.startSection}-${c.endSection}节 ${c.location?`📍 ${escapeHtml(c.location)}`:''}</div></div>`).join('');
+  }
+  function renderNoteList() { /* 类似原逻辑简化但完整 */ 
+    const search = document.getElementById('noteSearch').value.toLowerCase();
+    const filterCourse = document.getElementById('noteFilter').value;
+    let filtered = notes.filter(n=>n.content.toLowerCase().includes(search) && (filterCourse==='all'||n.courseId===filterCourse));
+    filtered.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+    const container = document.getElementById('noteList');
+    if(!filtered.length){ container.innerHTML=`<div class="text-center py-8 text-gray-400"><i class="fas fa-sticky-note text-3xl"></i><p>暂无笔记～ 点击课程记录灵感</p></div>`; return;}
+    container.innerHTML = filtered.map(n=>{ let c = courses.find(co=>co.id===n.courseId); return `<div class="bg-white p-3 rounded-xl shadow-sm border-l-4" style="border-left-color:${c?.color||'#FF9EAA'}"><div class="flex justify-between"><span class="text-sm font-bold" style="color:${c?.color||'#FF69B4'}">${c?.name||'课程'}</span><span class="text-xs text-gray-400">${new Date(n.createdAt).toLocaleDateString()}</span></div><p class="text-sm my-1">${escapeHtml(n.content)}</p><div class="flex justify-end gap-3"><button onclick="window.editNote('${n.id}')" class="text-pink-500 text-xs"><i class="fas fa-edit"></i> 编辑</button><button onclick="window.confirmDeleteNote('${n.id}')" class="text-red-400 text-xs"><i class="fas fa-trash"></i> 删除</button></div></div>`; }).join('');
+  }
+  function renderCourseReminderList() { 
+    const container = document.getElementById('courseReminderList');
+    if(!reminders.length) { container.innerHTML=`<div class="text-center py-6 text-gray-400"><i class="fas fa-bell-slash"></i><p>暂无课程提醒</p></div>`; return; }
+    container.innerHTML = reminders.map(r=>{ let c = courses.find(c=>c.id===r.courseId); if(!c) return ''; return `<div class="bg-white p-3 rounded-xl shadow flex justify-between items-center"><div><div class="font-medium">${escapeHtml(c.name)}</div><div class="text-xs text-gray-500">⏰ 提前${r.minutesBefore}分钟提醒</div></div><button onclick="window.confirmDeleteReminder('${r.id}')" class="text-red-400"><i class="fas fa-trash-alt"></i></button></div>`; }).join('');
+  }
+  function renderTodayCourses() {
+    const today = new Date().getDay(); const idx = today===0?6:today-1;
+    const todayC = courses.filter(c=>c.day===idx);
+    const div = document.getElementById('todayCourses');
+    if(!todayC.length) { div.innerHTML = '<p class="text-sm text-gray-500 flex items-center gap-1"><i class="fas fa-cat"></i> 今天没课，去图书馆或放松一下吧</p>'; return; }
+    div.innerHTML = todayC.map(c=>`<div class="bg-white p-2 rounded-xl flex justify-between items-center"><span class="font-medium">${escapeHtml(c.name)}</span><span class="text-xs bg-pink-100 px-2 py-1 rounded-full">${c.startSection}-${c.endSection}节</span>${c.location?`<span class="text-xs text-gray-500"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(c.location)}</span>`:''}</div>`).join('');
+  }
+  function updateNoteFilter() { const select = document.getElementById('noteFilter'); select.innerHTML = '<option value="all">所有课程</option>'+courses.map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join(''); }
+  function renderWaterReminderList() { 
+    const div = document.getElementById('waterReminderList');
+    if(!waterReminders.length) { div.innerHTML = '<div class="text-gray-400 text-center py-2">💧 暂无喝水提醒，添加一个保持健康～</div>'; return; }
+    div.innerHTML = waterReminders.map(w=>`<div class="water-reminder-item flex justify-between items-center"><div><div class="font-mono font-bold">${w.time}</div><div class="text-sm">${w.content}</div><div class="text-[10px] text-gray-500">${w.repeat==='daily'?'每天':w.repeat==='weekdays'?'工作日':w.repeat==='weekends'?'周末':`${w.days?.map(d=>['日','一','二','三','四','五','六'][d]).join(',')}`}</div></div><div class="flex items-center gap-2"><button onclick="window.toggleWater('${w.id}', !document.getElementById('toggle_${w.id}')?.checked)" class="text-sm"><i class="fas fa-toggle-${w.enabled?'on text-blue-500':'off text-gray-400'}"></i></button><button onclick="window.deleteWater('${w.id}')" class="text-red-400"><i class="fas fa-trash-alt"></i></button></div></div>`).join('');
+  }
+  window.toggleWater = (id, val) => { let w = waterReminders.find(w=>w.id===id); if(w) w.enabled = val; saveToLocal(); renderWaterReminderList(); };
+  window.deleteWater = (id) => { waterReminders = waterReminders.filter(w=>w.id!==id); saveToLocal(); renderWaterReminderList(); showMsg('已删除喝水提醒'); };
+  window.showAddWaterReminderModal = () => { document.getElementById('addWaterReminderModal').style.display = 'block'; document.getElementById('waterReminderTime').value = '14:00'; document.getElementById('waterReminderDays').classList.add('hidden'); document.querySelectorAll('#waterReminderDays .day-btn').forEach(btn=>btn.classList.remove('active')); };
+  window.closeAddWaterReminderModal = () => { document.getElementById('addWaterReminderModal').style.display = 'none'; };
+  window.saveWaterReminder = (e) => { e.preventDefault(); const time = document.getElementById('waterReminderTime').value; const content = document.getElementById('waterReminderContent').value; const repeat = document.getElementById('waterReminderRepeat').value; let days = []; if(repeat === 'custom') { document.querySelectorAll('#waterReminderDays .day-btn.active').forEach(btn=>days.push(parseInt(btn.dataset.day))); if(!days.length) return showMsg('请至少选择一天','error'); } waterReminders.push({ id:Date.now().toString(), time, content, repeat, days, enabled:true }); saveToLocal(); renderWaterReminderList(); closeAddWaterReminderModal(); showMsg('喝水提醒已添加'); };
+  function checkReminders() { if(Notification.permission !== 'granted') return; const now = new Date(); const dayIdx = now.getDay()===0?6:now.getDay()-1; const mins = now.getHours()*60+now.getMinutes(); const startTimes = {1:480,2:530,3:600,4:650,5:840,6:890,7:960,8:1010,9:1140,10:1190,11:1240,12:1290}; reminders.forEach(r=>{ const c = courses.find(c=>c.id===r.courseId); if(!c || c.day!==dayIdx) return; const start = startTimes[c.startSection]; if(!start) return; const remindTime = start - r.minutesBefore; const key = `${c.id}_${now.toDateString()}`; if(mins === remindTime && !reminderTriggerMap.has(key)) { reminderTriggerMap.set(key, true); new Notification('📚 鱼喵提醒', { body: `${c.name} 即将开始！地点：${c.location||'教室'}`, icon: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23FF69B4"%3E%3Cpath d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/%3E%3C/svg%3E' }); } }); }
+  function checkWaterReminders() { if(Notification.permission !== 'granted') return; const now = new Date(); const curTime = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`; const day = now.getDay(); waterReminders.forEach(w=>{ if(!w.enabled) return; if(w.time === curTime) { let ok = false; if(w.repeat==='daily') ok=true; else if(w.repeat==='weekdays' && day>=1 && day<=5) ok=true; else if(w.repeat==='weekends' && (day===0||day===6)) ok=true; else if(w.repeat==='custom' && w.days?.includes(day)) ok=true; if(ok) new Notification('💧 喝水时间', { body: w.content, icon: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" fill="%234299FF" viewBox="0 0 24 24"%3E%3Cpath d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/%3E%3C/svg%3E' }); } }); }
+  function openCourseDetail(id) { currentEditCourseId = id; const c = courses.find(c=>c.id===id); if(!c) return; document.getElementById('courseDetailTitle').innerText = c.name; const cont = document.getElementById('courseDetailContent'); cont.innerHTML = `<div class="bg-pink-50 p-3 rounded-xl space-y-1"><p><i class="far fa-calendar"></i> ${['周一','周二','周三','周四','周五','周六','周日'][c.day]} 第${c.startSection}-${c.endSection}节</p><p><i class="fas fa-chalkboard-teacher"></i> ${c.teacher||'未填'}</p><p><i class="fas fa-map-marker-alt"></i> ${c.location||'未填'}</p><p><i class="fas fa-tag"></i> ${c.type} ${c.isDoubleWeek?'(双周)':'(单周)'}</p></div><div class="mt-3 grid grid-cols-2 gap-2"><button id="quickAddNote" class="bg-pink-100 py-2 rounded-xl"><i class="fas fa-pen"></i> 笔记</button><button id="quickAddReminder" class="bg-blue-100 py-2 rounded-xl"><i class="fas fa-bell"></i> 提醒</button></div><div id="courseNotesList" class="mt-3"></div><div id="courseReminderListDetail" class="mt-3"></div>`; 
+    document.getElementById('courseNotesList').innerHTML = notes.filter(n=>n.courseId===id).map(n=>`<div class="bg-white p-2 rounded-lg text-sm my-1 flex justify-between"><span>${escapeHtml(n.content)}</span><div><button onclick="window.editNote('${n.id}')" class="text-pink-500 mr-2"><i class="fas fa-edit"></i></button><button onclick="window.confirmDeleteNote('${n.id}')" class="text-red-400"><i class="fas fa-trash"></i></button></div></div>`).join('')||'<div class="text-gray-400 text-sm">暂无笔记</div>';
+    document.getElementById('courseReminderListDetail').innerHTML = reminders.filter(r=>r.courseId===id).map(r=>`<div class="flex justify-between bg-gray-50 p-2 rounded-lg my-1"><span>⏰ 提前${r.minutesBefore}分钟</span><button onclick="window.confirmDeleteReminder('${r.id}')" class="text-red-400 text-sm">删除</button></div>`).join('')||'<div class="text-gray-400 text-sm">暂无提醒</div>';
+    document.getElementById('quickAddNote').onclick = () => { document.getElementById('noteCourseId').value = id; document.getElementById('noteId').value = ''; document.getElementById('noteContent').value = ''; document.getElementById('noteModal').style.display = 'block'; };
+    document.getElementById('quickAddReminder').onclick = () => { document.getElementById('reminderCourseId').value = id; document.getElementById('reminderId').value = ''; document.getElementById('reminderMinutesBefore').value = '15'; document.getElementById('reminderModal').style.display = 'block'; };
+    document.getElementById('courseDetailModal').style.display = 'block';
+  }
+  function saveCourse(e) { e.preventDefault(); const id = document.getElementById('courseId').value; const name = document.getElementById('courseName').value.trim(); if(!name) return showMsg('课程名不能为空','error'); const newCourse = { id:id || Date.now().toString(), name, teacher:document.getElementById('courseTeacher').value, location:document.getElementById('courseLocation').value, day:parseInt(document.getElementById('courseDay').value), type:document.getElementById('courseType').value, startSection:parseInt(document.getElementById('courseStartSection').value), endSection:parseInt(document.getElementById('courseEndSection').value), color:document.getElementById('courseColor').value, isDoubleWeek:document.getElementById('courseIsDoubleWeek').checked, createdAt:new Date().toISOString() }; if(newCourse.startSection > newCourse.endSection) return showMsg('开始节次要小于结束节次','error'); if(hasConflict(newCourse, id)) return showMsg('课程时间冲突啦🐱','error'); if(id) { const idx = courses.findIndex(c=>c.id===id); if(idx!==-1) courses[idx]=newCourse; } else courses.push(newCourse); saveToLocal(); closeModalAll(); renderTimetable(); renderCourseList(); renderTodayCourses(); updateNoteFilter(); showMsg('课程已保存'); }
+  window.editNote = (id) => { let n = notes.find(n=>n.id===id); if(n) { document.getElementById('noteCourseId').value = n.courseId; document.getElementById('noteId').value = n.id; document.getElementById('noteContent').value = n.content; document.getElementById('noteModal').style.display = 'block'; } };
+  window.confirmDeleteNote = (id) => { pendingDeleteId = id; pendingDeleteType = 'note'; document.getElementById('confirmDeleteMessage').innerText = '删除这条笔记？'; document.getElementById('confirmDeleteModal').style.display = 'block'; };
+  window.confirmDeleteReminder = (id) => { pendingDeleteId = id; pendingDeleteType = 'reminder'; document.getElementById('confirmDeleteMessage').innerText = '删除提醒？'; document.getElementById('confirmDeleteModal').style.display = 'block'; };
+  function deleteCurrent() { if(pendingDeleteType === 'note') { notes = notes.filter(n=>n.id !== pendingDeleteId); saveToLocal(); renderNoteList(); if(document.getElementById('courseDetailModal').style.display==='block' && currentEditCourseId) openCourseDetail(currentEditCourseId); } else if(pendingDeleteType === 'reminder') { reminders = reminders.filter(r=>r.id !== pendingDeleteId); saveToLocal(); renderCourseReminderList(); if(document.getElementById('courseDetailModal').style.display==='block') openCourseDetail(currentEditCourseId); } else if(pendingDeleteType === 'course') { courses = courses.filter(c=>c.id !== pendingDeleteId); notes = notes.filter(n=>n.courseId !== pendingDeleteId); reminders = reminders.filter(r=>r.courseId !== pendingDeleteId); saveToLocal(); renderTimetable(); renderCourseList(); renderNoteList(); renderCourseReminderList(); renderTodayCourses(); updateNoteFilter(); closeModalAll(); } showMsg('已删除'); pendingDeleteId=null; closeModalAll(); }
+  function exportAll() { const data = { courses, notes, reminders, waterReminders }; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})); a.download = `cat_schedule_${new Date().toISOString().slice(0,10)}.json`; a.click(); showMsg('导出成功'); }
+  function importData(e) { const file = e.target.files[0]; if(!file) return; const reader = new FileReader(); reader.onload = ev => { try { const d = JSON.parse(ev.target.result); if(d.courses) courses = d.courses; if(d.notes) notes = d.notes; if(d.reminders) reminders = d.reminders; if(d.waterReminders) waterReminders = d.waterReminders; saveToLocal(); renderTimetable(); renderCourseList(); renderNoteList(); renderCourseReminderList(); renderTodayCourses(); updateNoteFilter(); renderWaterReminderList(); showMsg('导入成功'); } catch(e){ showMsg('文件解析失败','error'); } }; reader.readAsText(file); e.target.value = ''; }
+  function clearAllData() { if(confirm('⚠️ 永久清空所有课表、笔记和提醒？')) { courses=[]; notes=[]; reminders=[]; waterReminders=[]; saveToLocal(); renderTimetable(); renderCourseList(); renderNoteList(); renderCourseReminderList(); renderTodayCourses(); updateNoteFilter(); renderWaterReminderList(); showMsg('已清空'); } }
+  // 初始化
+  document.addEventListener('DOMContentLoaded',()=>{
+    loadLocal(); renderTimetable(); renderCourseList(); renderNoteList(); renderCourseReminderList(); renderTodayCourses(); updateNoteFilter(); renderWaterReminderList(); 
+    if(Notification.permission === 'default') Notification.requestPermission();
+    setInterval(()=>{ checkReminders(); checkWaterReminders(); }, 60000);
+    const wrapper = document.querySelector('.timetable-wrapper'); if(wrapper) wrapper.addEventListener('scroll', handleWrapperScroll);
+    window.addEventListener('resize',()=>renderTimetable());
+    document.getElementById('weekToggle').onclick = () => { isSingleWeek = !isSingleWeek; document.getElementById('weekToggle').innerHTML = `<i class="fas fa-sync-alt mr-1"></i> ${isSingleWeek?'单周':'双周'}`; renderTimetable(); };
+    document.getElementById('prevWeek').onclick = () => { currentWeek = Math.max(1,currentWeek-1); document.getElementById('currentWeek').innerText = `第${currentWeek}周`; renderTimetable(); };
+    document.getElementById('nextWeek').onclick = () => { currentWeek = Math.min(20,currentWeek+1); document.getElementById('currentWeek').innerText = `第${currentWeek}周`; renderTimetable(); };
+    document.getElementById('addCourseBtn').onclick = () => { document.getElementById('courseForm').reset(); document.getElementById('courseId').value=''; document.getElementById('courseModal').style.display='block'; };
+    document.getElementById('courseForm').addEventListener('submit', saveCourse);
+    document.getElementById('noteForm').addEventListener('submit', (e)=>{ e.preventDefault(); const cid = document.getElementById('noteCourseId').value; const cont = document.getElementById('noteContent').value; const nid = document.getElementById('noteId').value; if(!cont) return; if(nid) { let idx = notes.findIndex(n=>n.id===nid); if(idx!==-1) notes[idx].content = cont; } else notes.push({ id:Date.now().toString(), courseId:cid, content:cont, createdAt:new Date().toISOString() }); saveToLocal(); renderNoteList(); if(document.getElementById('courseDetailModal').style.display==='block' && currentEditCourseId) openCourseDetail(currentEditCourseId); closeModalAll(); showMsg('笔记已保存'); });
+    document.getElementById('reminderForm').addEventListener('submit', (e)=>{ e.preventDefault(); const cid = document.getElementById('reminderCourseId').value; const mins = parseInt(document.getElementById('reminderMinutesBefore').value); const rid = document.getElementById('reminderId').value; if(rid) { let idx = reminders.findIndex(r=>r.id===rid); if(idx!==-1) reminders[idx].minutesBefore = mins; } else reminders.push({ id:Date.now().toString(), courseId:cid, minutesBefore:mins, createdAt:new Date().toISOString() }); saveToLocal(); renderCourseReminderList(); if(document.getElementById('courseDetailModal').style.display==='block') openCourseDetail(cid); closeModalAll(); showMsg('提醒已设置'); });
+    document.getElementById('exportData').onclick = exportAll; document.getElementById('importData').onchange = importData; document.getElementById('clearData').onclick = clearAllData;
+    document.querySelectorAll('.mobile-nav-item').forEach(btn=>{ btn.onclick = ()=>{ document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active')); document.getElementById(btn.dataset.tab).classList.add('active'); document.querySelectorAll('.mobile-nav-item').forEach(n=>n.classList.remove('active')); btn.classList.add('active'); }; });
+    document.querySelectorAll('.close-modal').forEach(btn=>btn.onclick = closeModalAll);
+    document.getElementById('cancelDeleteBtn').onclick = closeModalAll; document.getElementById('confirmDeleteBtn').onclick = () => { deleteCurrent(); closeModalAll(); };
+    document.getElementById('deleteCourseBtn').onclick = () => { if(currentEditCourseId) { pendingDeleteId = currentEditCourseId; pendingDeleteType = 'course'; document.getElementById('confirmDeleteMessage').innerText = '删除课程及所有笔记/提醒？'; document.getElementById('confirmDeleteModal').style.display = 'block'; } };
+    document.getElementById('editCourseBtn').onclick = () => { if(currentEditCourseId) { closeModalAll(); const c = courses.find(c=>c.id===currentEditCourseId); if(c) { document.getElementById('courseId').value = c.id; document.getElementById('courseName').value = c.name; document.getElementById('courseTeacher').value = c.teacher||''; document.getElementById('courseLocation').value = c.location||''; document.getElementById('courseDay').value = c.day; document.getElementById('courseType').value = c.type; document.getElementById('courseStartSection').value = c.startSection; document.getElementById('courseEndSection').value = c.endSection; document.getElementById('courseColor').value = c.color; document.getElementById('courseIsDoubleWeek').checked = c.isDoubleWeek; document.getElementById('courseModal').style.display = 'block'; } } };
+    document.getElementById('closeDetailModalBtn').onclick = closeModalAll;
+    document.getElementById('courseSearch').addEventListener('input',()=>renderCourseList()); document.getElementById('courseSort').addEventListener('change',()=>renderCourseList()); document.getElementById('noteSearch').addEventListener('input',()=>renderNoteList()); document.getElementById('noteFilter').addEventListener('change',()=>renderNoteList());
+    document.querySelectorAll('[data-color]').forEach(btn=>{ btn.onclick = function(){ document.querySelectorAll('[data-color]').forEach(b=>b.classList.remove('ring-2','ring-pink-400','ring-offset-2')); this.classList.add('ring-2','ring-pink-400','ring-offset-2'); document.getElementById('courseColor').value = this.dataset.color; }; });
+    document.getElementById('waterReminderRepeat').addEventListener('change',function(){ document.getElementById('waterReminderDays').classList.toggle('hidden', this.value !== 'custom'); });
+    document.querySelectorAll('#waterReminderDays .day-btn').forEach(btn=>{ btn.onclick = (e)=>{ e.preventDefault(); btn.classList.toggle('active'); }; });
+  });
+  window.openCourseDetail = openCourseDetail;
+</script>
+</body>
+</html>
+```
